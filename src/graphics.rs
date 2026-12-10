@@ -7,6 +7,7 @@ pub struct GraphicState {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pub size: winit::dpi::PhysicalSize<u32>, //0 to 4,294,967,295
+    render_pipeline: wgpu::RenderPipeline,
 }
 
 impl GraphicState {
@@ -54,12 +55,62 @@ impl GraphicState {
 
         surface.configure(&device, &config);
 
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor{
+            label: Some("Main Shader"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
+        });
+
+        let render_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Layout pipeline"),
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+
+        let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Main pipeline"),
+            layout: Some(&render_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some ("vs_main"),// Name of the function @vertex WGSL
+                buffers: &[],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),// Name of the function @fragment en WGSL
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList, // Draw list of triangles
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                unclipped_depth: false,
+                conservative: false,
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState {
+                count: 1,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+
         Self {
             surface,
             device,
             queue,
             config,
             size,
+            render_pipeline
         }
     }
 
@@ -102,7 +153,7 @@ impl GraphicState {
 
         //initiate a render pass (that clears the screen with a color) when the render pass finish the encoder is free
         {
-            let _render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Clean pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
@@ -110,9 +161,9 @@ impl GraphicState {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.4,
-                            g: 0.22,
-                            b: 0.37,
+                            r: 0.0706,//r / 255
+                            g: 0.2392,//g / 255
+                            b: 0.4471,//b / 255
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,
@@ -123,6 +174,10 @@ impl GraphicState {
                 timestamp_writes: None,
                 multiview_mask: None,
             });
+
+            //activate the pipeline and draw 6 vertex that draw 2 rectangles
+            render_pass.set_pipeline(&self.render_pipeline);
+            render_pass.draw(0..6, 0..1);
         }
 
         // actions are send to the GPU queue list and then shows the image
